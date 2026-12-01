@@ -31,6 +31,7 @@ aging_per_minute: 0
 pools:
   - name: generic
     scale_set_name: srp-generic
+    work_folder: /work          # optional, runner work directory
   - name: build
     scale_set_name: srp-build
 

@@ -81,6 +81,9 @@ type Pool struct {
 	ScaleSetName  string   `yaml:"scale_set_name"`
 	Labels        []string `yaml:"labels"`
 	DisableUpdate *bool    `yaml:"disable_update"`
+	// WorkFolder is the runner work directory baked into the JIT config
+	// (default: the runner's "_work").
+	WorkFolder string `yaml:"work_folder"`
 }
 
 // Org is a GitHub organization served by the pool.

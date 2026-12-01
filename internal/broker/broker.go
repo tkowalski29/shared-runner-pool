@@ -173,7 +173,11 @@ func (b *Broker) provision(ctx context.Context, k sched.Key, ref scaleSetRef, w 
 	name := fmt.Sprintf("%s-%s", w.slot, randHex(3))
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	jit, err := ref.api.GenerateJitRunnerConfig(cctx, &scaleset.RunnerScaleSetJitRunnerSetting{Name: name}, ref.id)
+	setting := &scaleset.RunnerScaleSetJitRunnerSetting{Name: name}
+	if p, ok := b.cfg.Pool(k.Pool); ok {
+		setting.WorkFolder = p.WorkFolder
+	}
+	jit, err := ref.api.GenerateJitRunnerConfig(cctx, setting, ref.id)
 	if err == nil && (jit == nil || jit.EncodedJITConfig == "") {
 		err = errors.New("empty JIT config")
 	}

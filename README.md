@@ -71,6 +71,9 @@ organization first and allow the repositories that may use the pool.
 
 ### Broker
 
+Binaries for Linux (amd64, arm64) with `SHA256SUMS` are attached to every
+[release](https://github.com/tkowalski29/shared-runner-pool/releases), or:
+
 ```sh
 go install github.com/tkowalski29/shared-runner-pool/cmd/srp@latest
 srp broker -config /etc/shared-runner-pool/broker.yaml
@@ -134,6 +137,10 @@ All `/v1` endpoints require `Authorization: Bearer <slot token>`.
 - A JIT config is a single-use credential for one runner; serve the API over
   TLS and keep the env-file `0600` (as `srp lease` does).
 - Do not put runners that hold deployment credentials into a shared pool.
+
+## License
+
+MIT
 
 ## Status
 
