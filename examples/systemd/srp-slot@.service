@@ -1,0 +1,20 @@
+# One slot per instance: systemctl enable --now srp-slot@generic-01
+# /etc/shared-runner-pool/slot.env holds SRP_BROKER (and optionally SRP_CA_FILE).
+[Unit]
+Description=shared-runner-pool slot %i
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/shared-runner-pool/slot.env
+# instance "generic-01" -> slot "<host>-generic-01", pool "generic"
+Environment=SLOT=%H-%i SLOT_INSTANCE=%i
+ExecStart=/usr/local/lib/shared-runner-pool/slot.sh
+Restart=always
+RestartSec=2
+KillMode=mixed
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

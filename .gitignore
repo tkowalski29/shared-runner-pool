@@ -1,0 +1,5 @@
+/srp
+/dist/
+*.pem
+*.token
+state.json

@@ -1,0 +1,19 @@
+[Unit]
+Description=shared-runner-pool broker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/srp broker -config /etc/shared-runner-pool/broker.yaml
+Restart=always
+RestartSec=5
+# dedicated system user that can read /etc/shared-runner-pool/{app.pem,tokens}
+User=srp
+StateDirectory=shared-runner-pool
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

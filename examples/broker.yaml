@@ -1,0 +1,47 @@
+# shared-runner-pool broker configuration (example)
+
+listen: ":8480"
+tls:
+  cert_file: /etc/shared-runner-pool/tls/broker.crt
+  key_file: /etc/shared-runner-pool/tls/broker.key
+
+# "<slot-host-name> <sha256-of-token>" per line; generate with:
+#   openssl rand -hex 32 | tee slot.token | srp hash-token
+tokens_file: /etc/shared-runner-pool/tokens
+
+# Active leases survive broker restarts.
+state_file: /var/lib/shared-runner-pool/state.json
+
+# One GitHub App, installed in every organization below.
+# Organization permission: "Self-hosted runners: Read and write".
+github_app:
+  client_id: Iv23liEXAMPLE
+  private_key_file: /etc/shared-runner-pool/app.pem
+
+# A leased runner without a job is revoked after this long, but only when its
+# organization has no more queued jobs.
+idle_timeout: 10m
+
+# 0 = strict priority. With e.g. 1, an organization gains one priority point
+# per minute its oldest job waits (starvation protection).
+aging_per_minute: 0
+
+# Pools are classes of slots. Each organization gets one runner scale set per
+# pool; workflows use `runs-on: <scale_set_name>`.
+pools:
+  - name: generic
+    scale_set_name: srp-generic
+  - name: build
+    scale_set_name: srp-build
+
+orgs:
+  - name: example-org
+    installation_id: 11111111
+    priority: 100
+    runner_group: ci-pool       # optional, "default" if omitted
+  - name: other-org
+    installation_id: 22222222
+    priority: 90
+    min_reserved: 0             # first in line while it runs fewer runners than this
+    max: 4                      # per pool, 0 = unlimited
+    pools: [generic]            # optional, all pools if omitted
