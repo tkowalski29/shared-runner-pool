@@ -12,7 +12,7 @@ tokens_file: /etc/shared-runner-pool/tokens
 # Active leases survive broker restarts.
 state_file: /var/lib/shared-runner-pool/state.json
 
-# One GitHub App, installed in every organization below.
+# GitHub App installed in the organizations below (an org can override it).
 # Organization permission: "Self-hosted runners: Read and write".
 github_app:
   client_id: Iv23liEXAMPLE
@@ -46,3 +46,6 @@ orgs:
     min_reserved: 0             # first in line while it runs fewer runners than this
     max: 4                      # per pool, 0 = unlimited
     pools: [generic]            # optional, all pools if omitted
+    github_app:                 # optional: this org uses its own App
+      client_id: "123456"       # client ID or App ID
+      private_key_file: /etc/shared-runner-pool/other-org.pem

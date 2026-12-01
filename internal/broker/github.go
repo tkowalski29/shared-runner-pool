@@ -22,31 +22,32 @@ var Version = "dev"
 
 // StartListeners runs one scale set listener per (org, pool) until ctx is done.
 func (b *Broker) StartListeners(ctx context.Context) error {
-	key, err := os.ReadFile(b.cfg.App.PrivateKeyFile)
-	if err != nil {
-		return fmt.Errorf("read GitHub App key: %w", err)
-	}
 	owner, _ := os.Hostname()
 	if owner == "" {
 		owner = "shared-runner-pool"
 	}
 	for _, o := range b.cfg.Orgs {
+		app := b.cfg.AppFor(o)
+		key, err := os.ReadFile(app.PrivateKeyFile)
+		if err != nil {
+			return fmt.Errorf("org %s: read GitHub App key: %w", o.Name, err)
+		}
 		for _, p := range b.cfg.Pools {
 			if !o.UsesPool(p.Name) {
 				continue
 			}
-			go b.listenLoop(ctx, o, p, string(key), owner)
+			go b.listenLoop(ctx, o, p, app.ClientID, string(key), owner)
 		}
 	}
 	return nil
 }
 
-func (b *Broker) listenLoop(ctx context.Context, o config.Org, p config.Pool, key, owner string) {
+func (b *Broker) listenLoop(ctx context.Context, o config.Org, p config.Pool, clientID, key, owner string) {
 	log := b.log.With("org", o.Name, "pool", p.Name)
 	backoff := 5 * time.Second
 	for {
 		started := time.Now()
-		err := b.listenOnce(ctx, o, p, key, owner, log)
+		err := b.listenOnce(ctx, o, p, clientID, key, owner, log)
 		if ctx.Err() != nil {
 			return
 		}
@@ -69,11 +70,11 @@ func (b *Broker) listenLoop(ctx context.Context, o config.Org, p config.Pool, ke
 	}
 }
 
-func (b *Broker) listenOnce(ctx context.Context, o config.Org, p config.Pool, key, owner string, log *slog.Logger) error {
+func (b *Broker) listenOnce(ctx context.Context, o config.Org, p config.Pool, clientID, key, owner string, log *slog.Logger) error {
 	client, err := scaleset.NewClientWithGitHubApp(scaleset.ClientWithGitHubAppConfig{
 		GitHubConfigURL: b.cfg.GitHubURL + "/" + o.Name,
 		GitHubAppAuth: scaleset.GitHubAppAuth{
-			ClientID:       b.cfg.App.ClientID,
+			ClientID:       clientID,
 			InstallationID: o.InstallationID,
 			PrivateKey:     key,
 		},

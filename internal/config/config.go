@@ -45,7 +45,8 @@ type Config struct {
 	StateFile string `yaml:"state_file"`
 	// GitHubURL is the GitHub base URL (default https://github.com).
 	GitHubURL string `yaml:"github_url"`
-	// App is the GitHub App installed in every organization.
+	// App is the GitHub App installed in the organizations (an org may
+	// override it with its own github_app).
 	App App `yaml:"github_app"`
 	// IdleTimeout is how long a leased runner may stay without a job before
 	// it is revoked, provided its organization has no more work queued.
@@ -102,6 +103,16 @@ type Org struct {
 	Max int `yaml:"max"`
 	// Pools this org may use (empty = all).
 	Pools []string `yaml:"pools"`
+	// App overrides github_app for this org (e.g. one App per organization).
+	App *App `yaml:"github_app"`
+}
+
+// AppFor returns the GitHub App credentials used for the org.
+func (c *Config) AppFor(o Org) App {
+	if o.App != nil {
+		return *o.App
+	}
+	return c.App
 }
 
 // UsesPool reports whether the org is allowed to use the pool.
@@ -170,9 +181,6 @@ func (c *Config) Validate() error {
 	if c.TokensFile == "" {
 		errs = append(errs, errors.New("tokens_file is required"))
 	}
-	if c.App.ClientID == "" || c.App.PrivateKeyFile == "" {
-		errs = append(errs, errors.New("github_app.client_id and github_app.private_key_file are required"))
-	}
 	if c.TLS != nil && (c.TLS.CertFile == "" || c.TLS.KeyFile == "") {
 		errs = append(errs, errors.New("tls requires cert_file and key_file"))
 	}
@@ -204,6 +212,9 @@ func (c *Config) Validate() error {
 			errs = append(errs, fmt.Errorf("org %q defined twice", o.Name))
 		}
 		orgs[o.Name] = true
+		if a := c.AppFor(o); a.ClientID == "" || a.PrivateKeyFile == "" {
+			errs = append(errs, fmt.Errorf("org %q: github_app.client_id and github_app.private_key_file are required (globally or per org)", o.Name))
+		}
 		if o.InstallationID == 0 {
 			errs = append(errs, fmt.Errorf("org %q: installation_id is required", o.Name))
 		}

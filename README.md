@@ -62,9 +62,11 @@ cancelled).
 
 ### GitHub App
 
-Create one GitHub App (no webhook needed) with the organization permission
+Create a GitHub App (no webhook needed) with the organization permission
 **Self-hosted runners: Read and write** and install it in every organization.
 Note its client ID, download a private key, and note each installation ID.
+Organizations may also use their own Apps (`github_app` per org) — e.g. the
+Apps you already use to register self-hosted runners.
 
 If you use a runner group other than `default`, create it in each
 organization first and allow the repositories that may use the pool.
