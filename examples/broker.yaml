@@ -34,6 +34,12 @@ pools:
     work_folder: /work          # optional, runner work directory
   - name: build
     scale_set_name: srp-build
+  # Sub-pool: borrows free slots of "generic", at most 3 jobs at once over all
+  # organizations; nothing is reserved for it.
+  - name: e2e
+    scale_set_name: srp-e2e
+    slots_of: generic
+    max: 3
 
 orgs:
   - name: example-org

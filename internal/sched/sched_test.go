@@ -118,3 +118,63 @@ func TestUnknownOrgIgnored(t *testing.T) {
 		t.Fatal("unknown org acquired a slot")
 	}
 }
+
+func TestSubPoolSharesParentSlotsUpToMax(t *testing.T) {
+	s := newS(0)
+	s.SetPools(map[string]PoolPolicy{"e2e": {SlotsOf: "generic", Max: 3}})
+	e2eHi, e2eLo := Key{"high", "e2e"}, Key{"low", "e2e"}
+	gen := Key{"low", "generic"}
+	s.SetDemand(e2eHi, 10)
+	s.SetDemand(e2eLo, 10)
+	s.SetDemand(gen, 2)
+
+	got := map[Key]int{}
+	for i := 0; i < 5; i++ {
+		k, ok := s.Acquire("generic", t0)
+		if !ok {
+			t.Fatalf("slot %d not acquired", i)
+		}
+		got[k]++
+	}
+	if got[e2eHi]+got[e2eLo] != 3 {
+		t.Fatalf("e2e runners = %d, want cap 3 (%v)", got[e2eHi]+got[e2eLo], got)
+	}
+	if got[gen] != 2 {
+		t.Fatalf("generic runners = %d, want 2 (%v)", got[gen], got)
+	}
+	if _, ok := s.Acquire("generic", t0); ok {
+		t.Fatal("e2e exceeded its cap")
+	}
+	if _, ok := s.Acquire("e2e", t0); ok {
+		t.Fatal("sub-pool served by its own (non-existent) slots")
+	}
+	// one e2e job finishes -> the next one may start
+	s.Release(e2eHi)
+	if k, ok := s.Acquire("generic", t0); !ok || k.Pool != "e2e" {
+		t.Fatalf("after release got %v %v, want an e2e runner", k, ok)
+	}
+}
+
+func TestSubPoolCapIndependentOfOtherSubPool(t *testing.T) {
+	s := newS(0)
+	s.SetPools(map[string]PoolPolicy{
+		"e2e":     {SlotsOf: "generic", Max: 1},
+		"phpunit": {SlotsOf: "generic", Max: 1},
+	})
+	s.SetDemand(Key{"high", "e2e"}, 5)
+	s.SetDemand(Key{"high", "phpunit"}, 5)
+	pools := map[string]int{}
+	for i := 0; i < 2; i++ {
+		k, ok := s.Acquire("generic", t0)
+		if !ok {
+			t.Fatalf("slot %d not acquired", i)
+		}
+		pools[k.Pool]++
+	}
+	if pools["e2e"] != 1 || pools["phpunit"] != 1 {
+		t.Fatalf("got %v, want one of each", pools)
+	}
+	if _, ok := s.Acquire("generic", t0); ok {
+		t.Fatal("caps exceeded")
+	}
+}

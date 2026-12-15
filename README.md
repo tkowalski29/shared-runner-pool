@@ -54,6 +54,21 @@ reached its `max`, and ranks highest by:
 Running jobs are **never interrupted**; priority only decides who gets the next
 free slot.
 
+### Sub-pools: capping one kind of job without reserving slots
+
+A pool with `slots_of: <pool>` has no slots of its own. Its scale set (e.g.
+`srp-e2e`) gets jobs like any other, but they run on free slots of the parent
+pool, competing with the parent's jobs by the same rules. `max` on the
+sub-pool caps how many of them run at once across all organizations; when the
+cap is reached the remaining slots keep serving everything else. Slots always
+ask for the parent pool.
+
+```yaml
+pools:
+  - {name: generic, scale_set_name: srp-generic, work_folder: /work}
+  - {name: e2e,     scale_set_name: srp-e2e,     slots_of: generic, max: 3}
+```
+
 A leased runner that has not received a job within `idle_timeout` is revoked
 (deregistered) if its organization no longer has queued jobs (e.g. the run was
 cancelled).
