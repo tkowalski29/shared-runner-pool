@@ -91,10 +91,16 @@ func New(cfg *config.Config, log *slog.Logger) *Broker {
 	for _, o := range cfg.Orgs {
 		pol[o.Name] = sched.Policy{Priority: o.Priority, MinReserved: o.MinReserved, Max: o.Max}
 	}
+	pools := map[string]sched.PoolPolicy{}
+	for _, p := range cfg.Pools {
+		pools[p.Name] = sched.PoolPolicy{SlotsOf: p.SlotsOf, Max: p.Max}
+	}
+	sc := sched.New(pol, cfg.AgingPerMinute)
+	sc.SetPools(pools)
 	return &Broker{
 		cfg:       cfg,
 		log:       log,
-		sched:     sched.New(pol, cfg.AgingPerMinute),
+		sched:     sc,
 		now:       time.Now,
 		waiters:   map[string][]*waiter{},
 		leases:    map[string]*Lease{},
@@ -215,11 +221,19 @@ var ErrUnknownPool = errors.New("unknown pool")
 // ErrNoWork means the wait expired without a lease.
 var ErrNoWork = errors.New("no work")
 
+// ErrSubPool is returned when a slot asks for a sub-pool directly.
+var ErrSubPool = errors.New("pool is a sub-pool (slots_of); slots must ask for its parent pool")
+
 // Lease blocks until the slot gets a lease or wait expires. If ctx is
-// cancelled after a lease was granted, the lease is revoked.
+// cancelled after a lease was granted, the lease is revoked. A slot of pool
+// also serves its sub-pools; the lease names the pool of the job's scale set.
 func (b *Broker) Lease(ctx context.Context, pool, slot, owner string, wait time.Duration) (*Lease, string, error) {
-	if _, ok := b.cfg.Pool(pool); !ok {
+	p, ok := b.cfg.Pool(pool)
+	if !ok {
 		return nil, "", ErrUnknownPool
+	}
+	if p.SlotsOf != "" {
+		return nil, "", ErrSubPool
 	}
 	w := &waiter{pool: pool, slot: slot, owner: owner, since: b.now(), ch: make(chan grant, 1)}
 	b.mu.Lock()

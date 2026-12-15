@@ -79,6 +79,8 @@ func (b *Broker) handleLease(w http.ResponseWriter, r *http.Request, owner strin
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, ErrUnknownPool):
 		httpError(w, http.StatusNotFound, "unknown pool")
+	case errors.Is(err, ErrSubPool):
+		httpError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, context.Canceled):
 		// client gone; nothing to write
 	case err != nil:

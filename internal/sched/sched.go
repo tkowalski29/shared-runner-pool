@@ -4,10 +4,14 @@
 // slots asking for work. A slot is handed to the organization that:
 //
 //  1. has queued work (assigned jobs > runners already started for it),
-//  2. has not reached its max,
+//  2. has not reached its max, and the pool has not reached its max,
 //  3. ranks highest by: below min_reserved first, then effective priority
 //     (priority + aging_per_minute × minutes its oldest job waits), then the
 //     oldest waiting job, then name.
+//
+// A sub-pool (PoolPolicy.SlotsOf) has no slots of its own: its jobs compete
+// for the free slots of the parent pool on equal terms, but never more than
+// the sub-pool's Max at once.
 //
 // Running jobs are never interrupted; priority only decides who gets the
 // next free slot.
@@ -32,10 +36,19 @@ type Policy struct {
 	Max         int // 0 = unlimited
 }
 
+// PoolPolicy limits a pool across all organizations.
+type PoolPolicy struct {
+	// SlotsOf names the pool whose slots serve this one ("" = own slots).
+	SlotsOf string
+	// Max runners at once over all organizations (0 = unlimited).
+	Max int
+}
+
 // Scheduler holds demand and allocation state. It is safe for concurrent use.
 type Scheduler struct {
 	mu     sync.Mutex
 	policy map[string]Policy
+	pools  map[string]PoolPolicy
 	aging  float64
 	demand map[Key]int
 	alive  map[Key]int
@@ -50,11 +63,41 @@ func New(policies map[string]Policy, agingPerMinute float64) *Scheduler {
 	}
 	return &Scheduler{
 		policy: p,
+		pools:  map[string]PoolPolicy{},
 		aging:  agingPerMinute,
 		demand: map[Key]int{},
 		alive:  map[Key]int{},
 		queued: map[Key]map[int64]time.Time{},
 	}
+}
+
+// SetPools sets the per-pool policies (sub-pools and caps).
+func (s *Scheduler) SetPools(pools map[string]PoolPolicy) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pools = make(map[string]PoolPolicy, len(pools))
+	for k, v := range pools {
+		s.pools[k] = v
+	}
+}
+
+// slotPoolLocked is the pool whose slots serve pool.
+func (s *Scheduler) slotPoolLocked(pool string) string {
+	if p := s.pools[pool].SlotsOf; p != "" {
+		return p
+	}
+	return pool
+}
+
+// poolAliveLocked counts runners of pool over all organizations.
+func (s *Scheduler) poolAliveLocked(pool string) int {
+	n := 0
+	for k, a := range s.alive {
+		if k.Pool == pool {
+			n += a
+		}
+	}
+	return n
 }
 
 // SetDemand records the number of jobs GitHub has assigned to the scale set
@@ -114,8 +157,9 @@ func (s *Scheduler) Pending(k Key) int {
 	return s.demand[k] - s.alive[k]
 }
 
-// Acquire picks the organization for one free slot in pool and counts the
-// runner as started. ok is false when no organization needs a runner there.
+// Acquire picks the organization (and, with sub-pools, the pool) for one free
+// slot of pool and counts the runner as started. ok is false when nobody
+// needs a runner there.
 func (s *Scheduler) Acquire(pool string, now time.Time) (Key, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -127,9 +171,20 @@ func (s *Scheduler) Acquire(pool string, now time.Time) (Key, bool) {
 		oldest time.Time
 	}
 	var cs []cand
+	full := map[string]bool{}
 	for k, d := range s.demand {
-		if k.Pool != pool {
+		if s.slotPoolLocked(k.Pool) != pool {
 			continue
+		}
+		if m := s.pools[k.Pool].Max; m > 0 {
+			f, seen := full[k.Pool]
+			if !seen {
+				f = s.poolAliveLocked(k.Pool) >= m
+				full[k.Pool] = f
+			}
+			if f {
+				continue
+			}
 		}
 		alive := s.alive[k]
 		if d-alive <= 0 {
@@ -163,7 +218,10 @@ func (s *Scheduler) Acquire(pool string, now time.Time) (Key, bool) {
 		if !a.oldest.Equal(b.oldest) {
 			return a.oldest.Before(b.oldest)
 		}
-		return a.key.Org < b.key.Org
+		if a.key.Org != b.key.Org {
+			return a.key.Org < b.key.Org
+		}
+		return a.key.Pool < b.key.Pool
 	})
 	k := cs[0].key
 	s.alive[k]++

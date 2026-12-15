@@ -111,6 +111,9 @@ func (b *Broker) listenOnce(ctx context.Context, o config.Org, p config.Pool, cl
 	if o.Max > 0 {
 		capacity = o.Max
 	}
+	if p.Max > 0 && p.Max < capacity {
+		capacity = p.Max
+	}
 	l, err := listener.New(session, listener.Config{ScaleSetID: ss.ID, MaxRunners: capacity, Logger: log.WithGroup("listener")})
 	if err != nil {
 		return err

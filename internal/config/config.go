@@ -83,8 +83,17 @@ type Pool struct {
 	Labels        []string `yaml:"labels"`
 	DisableUpdate *bool    `yaml:"disable_update"`
 	// WorkFolder is the runner work directory baked into the JIT config
-	// (default: the runner's "_work").
+	// (default: the runner's "_work"). A pool with slots_of inherits it from
+	// its parent when empty.
 	WorkFolder string `yaml:"work_folder"`
+	// SlotsOf makes this a sub-pool: it has no slots of its own and borrows
+	// free slots of the named pool. Together with Max it caps how many jobs
+	// of one kind (e.g. heavy end-to-end tests) run at once without
+	// reserving any slot for them.
+	SlotsOf string `yaml:"slots_of"`
+	// Max runners of this pool at once, summed over all organizations
+	// (0 = unlimited).
+	Max int `yaml:"max"`
 }
 
 // Org is a GitHub organization served by the pool.
@@ -172,6 +181,11 @@ func (c *Config) defaults() {
 		if c.Pools[i].ScaleSetName == "" {
 			c.Pools[i].ScaleSetName = c.Pools[i].Name
 		}
+		if c.Pools[i].SlotsOf != "" && c.Pools[i].WorkFolder == "" {
+			if parent, ok := c.Pool(c.Pools[i].SlotsOf); ok {
+				c.Pools[i].WorkFolder = parent.WorkFolder
+			}
+		}
 	}
 }
 
@@ -202,6 +216,21 @@ func (c *Config) Validate() error {
 			errs = append(errs, fmt.Errorf("pool %q defined twice", p.Name))
 		}
 		pools[p.Name] = true
+		if p.Max < 0 {
+			errs = append(errs, fmt.Errorf("pool %q: max must be >= 0", p.Name))
+		}
+	}
+	for _, p := range c.Pools {
+		if p.SlotsOf == "" {
+			continue
+		}
+		parent, ok := c.Pool(p.SlotsOf)
+		switch {
+		case !ok:
+			errs = append(errs, fmt.Errorf("pool %q: slots_of: unknown pool %q", p.Name, p.SlotsOf))
+		case parent.SlotsOf != "":
+			errs = append(errs, fmt.Errorf("pool %q: slots_of must name a pool with its own slots, %q is a sub-pool", p.Name, p.SlotsOf))
+		}
 	}
 	orgs := map[string]bool{}
 	for _, o := range c.Orgs {
@@ -241,6 +270,15 @@ func (c *Config) Pool(name string) (Pool, bool) {
 		}
 	}
 	return Pool{}, false
+}
+
+// SlotPool is the pool whose slots serve pool name (itself for a regular
+// pool, the parent for a sub-pool).
+func (c *Config) SlotPool(name string) string {
+	if p, ok := c.Pool(name); ok && p.SlotsOf != "" {
+		return p.SlotsOf
+	}
+	return name
 }
 
 // Org returns the org with the given name.
